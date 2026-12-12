@@ -65,7 +65,8 @@ foreach ($file in $manifest.Files) {
     }
 }
 if ((Get-FileHash $userProfile).Hash -ne $userProfileHash) { throw 'Existing user preset was overwritten.' }
-$ownerFiles = @(Get-ChildItem (Join-Path $target 'resources/profiles/Creality') -Filter 'Extrautior *.json' -Recurse -File)
+$ownerDir = Join-Path $target 'resources/profiles/Creality'
+$ownerFiles = if (Test-Path $ownerDir) { @(Get-ChildItem $ownerDir -Filter 'Extrautior *.json' -Recurse -File) } else { @() }
 if ($IncludeProfiles -and $ownerFiles.Count -ne 11) { throw 'Optional presets missing.' }
 if (!$IncludeProfiles -and $ownerFiles.Count -ne 0) { throw 'Unchecked option installed owner presets.' }
 Run-Patcher @('--install') # idempotent exact-patch verification

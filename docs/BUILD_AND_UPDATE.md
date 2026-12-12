@@ -1,6 +1,7 @@
 # Build And Update Guide
 
-For the 2.5 beta port, use [ORCA_2.5_PORT.md](ORCA_2.5_PORT.md).
+For the current 2.5.3 port, use [ORCA_2.5.3_PORT.md](ORCA_2.5.3_PORT.md)
+(build steps shared with [ORCA_2.5_PORT.md](ORCA_2.5_PORT.md)).
 The instructions below document the published 2.4.2 release and its older toolchain.
 
 ## Current Base

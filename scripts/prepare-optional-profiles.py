@@ -26,7 +26,10 @@ for entry in base['Files']:
         continue
     data = json.loads((root / rel).read_text(encoding='utf-8-sig'))
     if rel.endswith('/Creality.json'):
-        data['version'] = '02.03.02.91'
+        # The variant without presets sorts just below the full bundle, e.g. 02.03.02.93 for 02.03.02.94.
+        parts = data['version'].split('.')
+        parts[-1] = '%02d' % (int(parts[-1]) - 1)
+        data['version'] = '.'.join(parts)
         for section in ('machine_model_list', 'machine_list', 'process_list', 'filament_list'):
             data[section] = [x for x in data[section]
                              if 'resources/profiles/Creality/' + x['sub_path'] not in owner_files]

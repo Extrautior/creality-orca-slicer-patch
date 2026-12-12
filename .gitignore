@@ -8,3 +8,6 @@ build/
 release/*.exe
 release/*.zip
 installer/payload.zip
+# Locally packaged releases (installers are published as release assets)
+release/*/
+__pycache__/

@@ -96,7 +96,10 @@ internal sealed class PayloadBundle : IDisposable
             var markerPath = Path.Combine(installDir, ".creality-orca-patch", "current.json");
             if (File.Exists(markerPath)) {
                 var marker = JsonSerializer.Deserialize<PatchMarker>(File.ReadAllText(markerPath), JsonOptions);
-                if (marker?.TargetVersion == "2.5.0" && (marker.IncludeProfiles ?? true)) {
+                // A 2.5.x patch that carried the presets keeps them, also across a 2.5.0 -> 2.5.3 upgrade.
+                // Older (2.3/2.4) patches never shipped them, so their markers do not count.
+                if (marker?.TargetVersion is { } version && version.StartsWith("2.5.", StringComparison.Ordinal)
+                    && (marker.IncludeProfiles ?? true)) {
                     includeProfiles = true;
                     log("Keeping previously installed Extrautior profiles.");
                 }

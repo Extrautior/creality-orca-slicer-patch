@@ -1,11 +1,13 @@
 param(
     [Parameter(Mandatory)][string]$BuiltDirectory,
     [Parameter(Mandatory)][string]$WorkDirectory,
-    [string]$OutputDirectory = 'release/2.5.0'
+    [string]$OutputDirectory,
+    [Alias('Config')][string]$ConfigFile = 'config/orca-2.5.3.json'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$config = Get-Content (Join-Path $repo 'config/orca-2.5.0.json') -Raw | ConvertFrom-Json
+$config = Get-Content (Join-Path $repo $ConfigFile) -Raw | ConvertFrom-Json
+if (!$OutputDirectory) { $OutputDirectory = "release/$($config.Version)" }
 $built = (Resolve-Path $BuiltDirectory).Path
 New-Item -ItemType Directory -Force $WorkDirectory, $OutputDirectory | Out-Null
 $work = (Resolve-Path $WorkDirectory).Path
@@ -64,7 +66,10 @@ foreach ($path in $paths) {
     }
 }
 $manifest | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $payload 'manifest.json') -Encoding utf8NoBOM
-Copy-Item (Join-Path $repo 'config/legacy-manifest-2.5-r3.json') (Join-Path $payload 'manifest-legacy-r3.json')
+# Exact earlier payloads of the same target version that may be upgraded in place.
+foreach ($legacy in @($config.LegacyManifests)) {
+    if ($legacy) { Copy-Item (Join-Path $repo $legacy) (Join-Path $payload ('manifest-legacy-' + [IO.Path]::GetFileName($legacy))) }
+}
 python (Join-Path $repo 'scripts/prepare-optional-profiles.py') --payload $payload
 if ($LASTEXITCODE -ne 0) { throw 'Optional profile variant preparation failed.' }
 python (Join-Path $repo 'tests/test_payload_profiles.py') --payload $payload
@@ -76,7 +81,7 @@ if (!(Test-Path $installer)) { throw 'Installer was not generated.' }
 & (Join-Path $PSScriptRoot 'test-installer.ps1') -Installer $installer -CleanDirectory $clean -ManifestPath (Join-Path $payload 'manifest.json') -WorkDirectory (Join-Path $work 'test-profiles') -IncludeProfiles
 & (Join-Path $repo 'tests/test_optional_profiles.ps1') -Installer $installer -CleanDirectory $clean -WorkDirectory (Join-Path $work 'test-options')
 Copy-Item (Join-Path $payload 'manifest.json') (Join-Path $output 'payload-manifest.json')
-Copy-Item (Join-Path $repo 'patches/creality-orca-2.5.0.patch') $output
+Copy-Item (Join-Path $repo $config.Patch) $output
 Get-ChildItem $output -File | Where-Object Name -ne 'SHA256SUMS.txt' |
     ForEach-Object { "$((Get-FileHash $_.FullName).Hash)  $($_.Name)" } |
     Set-Content (Join-Path $output 'SHA256SUMS.txt') -Encoding ascii

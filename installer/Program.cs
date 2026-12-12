@@ -220,7 +220,7 @@ internal sealed class InstallerForm : Form
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "Select the OrcaSlicer 2.4.2 install folder",
+            Description = $"Select the OrcaSlicer {Program.TargetVersion} install folder",
             UseDescriptionForTitle = true,
             SelectedPath = Directory.Exists(installDirBox.Text)
                 ? installDirBox.Text
