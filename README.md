@@ -44,18 +44,23 @@ or preset addition. Backups are stored under `%LOCALAPPDATA%\CrealityOrcaPatcher
 - Orca 2.5 webview lifecycle and asynchronous printer-query behavior are preserved.
 - Complete Creality preset bundle for Orca 2.5's `.opc` cache packaging.
 - Optional public presets; existing user profiles are preserved.
-- **Remaining time**: the printer counts the slicer estimate down, so a too-short
-  estimate makes it reach 0 early and then jump. The optional Hi preset now uses the
-  firmware's real limits (XY 300, Z 20 mm/s, Z accel 500), which makes estimates
-  longer and closer to reality without changing the print. If you use your own
-  printer preset, set those four limits yourself. An opt-in printer setting, *Align
-  file progress with print time*, improves the value shown after that jump (useful for
-  multicolor prints) at the cost of larger files. See [REMAINING_TIME.md](docs/REMAINING_TIME.md).
+- **Print time estimate**: the printer counts the slicer's estimate down, so a
+  too-short estimate makes the remaining time reach 0 early and then jump. The
+  optional Hi preset now uses the firmware's real limits (XY 300 mm/s, Z 20 mm/s,
+  Z accel 500), which makes estimates longer and closer to reality without changing
+  the print. If you use your own printer preset, set those four limits yourself.
+  **This improves the estimate but does not completely resolve the discrepancy:**
+  prints still run a few percent longer than estimated (about 6 % in the measured
+  case), so the countdown can still reach 0 shortly before a long print finishes.
+  An opt-in printer setting, *Align file progress with print time (Creality)*, is
+  disabled by default; it only improves the value shown after that jump and makes
+  files 50–80 % larger. See [REMAINING_TIME.md](docs/REMAINING_TIME.md).
 
-The full native Windows build and real G-code exports passed. The Creality Device
-page was observed on a Hi, and the running patched app read four CFS slots. Both
-installer choices pass installation, payload verification, tamper rejection and
-exact rollback tests. Physical feed/retract, camera video and supervised printing
+The full native Windows build of 2.5.3 and real G-code exports (flush factors 0 to 2,
+single and multicolor) passed. Both installer choices pass installation, payload
+verification, tamper rejection and exact rollback tests. The 2.5.0 release was
+observed on a Hi with four CFS slots; this 2.5.3 build has not yet been used for a
+print, so the Device page, CFS feed/retract, camera video and supervised printing
 still require owner validation. The patch changes no printer firmware.
 
 The installer verifies exact supported core hashes, backs up changed files and

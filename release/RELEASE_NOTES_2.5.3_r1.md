@@ -23,6 +23,9 @@ update to official 2.5.3, then run this installer.
     300 mm/s, Z 20 mm/s, Z acceleration 500. On the owner's COOKIES DE NATAL print
     this moves the estimate from 231.2 to 236.9 min (actual 251.9). G-code motion is
     unchanged. If you use your own printer preset, set the same four values.
+  - **This improves the estimate but does not completely resolve the remaining-time
+    discrepancy.** About 6 % of print time is still unaccounted for in the measured
+    case, so on long prints the countdown can still reach 0 shortly before the end.
   - New opt-in printer setting *Align file progress with print time (Creality)*
     (Printer settings → Advanced). It makes the value after that jump follow the
     estimate, mainly useful for multicolor prints with late swaps. Files grow by about
