@@ -2,13 +2,14 @@
 
 Large binaries are published as GitHub Release assets.
 
-The current `2.4.2` release includes:
+The current `2.5.3` revision 1 release includes:
 
-- `Creality-OrcaSlicer-2.4.2-Patch-Installer.exe`
-- `creality-orca-patcher-2.4.2-release.zip`
-- `Creality-OrcaSlicer-2.4.2-Patcher-Source.zip`
-- `creality-orca-2.4.2.patch`
-- `README.md`
+- `Creality-OrcaSlicer-2.5.3-Patch-Installer.exe`
+- `payload-manifest.json`
+- `creality-orca-2.5.3.patch`
 - `SHA256SUMS.txt`
+
+Built locally by `scripts/package-2.5.ps1` into `release/2.5.3/` (not committed).
+Release notes: [RELEASE_NOTES_2.5.3_r1.md](RELEASE_NOTES_2.5.3_r1.md).
 
 Verify downloaded files against `SHA256SUMS.txt`.

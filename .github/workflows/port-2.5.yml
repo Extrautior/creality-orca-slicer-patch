@@ -30,6 +30,12 @@ jobs:
         run: python3 tests/test_public_presets.py orca
       - name: Check Creality profile schema and identities
         run: python3 orca/scripts/orca_profile_tool.py check --vendor Creality --profiles orca/resources/profiles
+      - name: Test progress-alignment planner
+        run: |
+          g++ -std=c++17 -O2 -Wall -I orca/src tests/test_progress_alignment.cpp -o test_progress_alignment
+          ./test_progress_alignment
+      - name: Test remaining-time replay harness
+        run: node tests/test_remaining_time_replay.mjs
   windows:
     needs: protocol
     runs-on: windows-2022

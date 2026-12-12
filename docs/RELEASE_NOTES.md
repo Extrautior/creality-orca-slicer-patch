@@ -1,5 +1,11 @@
 # Release Notes
 
+## v2.5.3-creality-cfs-r1-20261211
+
+Port to OrcaSlicer 2.5.3 stable and remaining-time investigation. Details:
+[release/RELEASE_NOTES_2.5.3_r1.md](../release/RELEASE_NOTES_2.5.3_r1.md),
+[ORCA_2.5.3_PORT.md](ORCA_2.5.3_PORT.md) and [REMAINING_TIME.md](REMAINING_TIME.md).
+
 ## v2.4.2-creality-cfs-r1-20260709
 
 First Creality Hi / CFS patch for OrcaSlicer 2.4.2 official release.

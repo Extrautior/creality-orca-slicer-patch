@@ -1,19 +1,21 @@
 # Creality Hi / CFS Patch for OrcaSlicer
 
-Unofficial Windows x64 patch for **OrcaSlicer 2.5.0 stable**, upstream commit
-`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+Unofficial Windows x64 patch for **OrcaSlicer 2.5.3 stable**, upstream commit
+`40c05129f566f3aef354ef4f9a6b3761fc678365`.
 
 ## Download
 
-[Download the latest patch installer](https://github.com/Extrautior/creality-orca-slicer-patch/releases/latest/download/Creality-OrcaSlicer-2.5.0-Patch-Installer.exe)
+[Download the latest patch installer](https://github.com/Extrautior/creality-orca-slicer-patch/releases/latest/download/Creality-OrcaSlicer-2.5.3-Patch-Installer.exe)
 
-The current release is **2.5.0 revision 4**. Older 2.4 installers remain in the
+The current release is **2.5.3 revision 1**. Older 2.5.0 and 2.4 installers remain in the
 [release archive](https://github.com/Extrautior/creality-orca-slicer-patch/releases).
 Use the matching official OrcaSlicer version; other versions are rejected.
 
 ## Install
 
-1. Install official **OrcaSlicer 2.5.0 stable, Windows x64** (installer or portable).
+1. Install official **OrcaSlicer 2.5.3 stable, Windows x64** (installer or portable).
+   Coming from the 2.5.0 patch: choose **Restore Backup** in the 2.5.0 patch installer,
+   update to official 2.5.3, then run this installer.
 2. Close OrcaSlicer normally and run the patch installer.
 3. Select the OrcaSlicer folder and choose **Install / Verify**. Approve Windows
    administrator permission when installing under Program Files.
@@ -42,6 +44,13 @@ or preset addition. Backups are stored under `%LOCALAPPDATA%\CrealityOrcaPatcher
 - Orca 2.5 webview lifecycle and asynchronous printer-query behavior are preserved.
 - Complete Creality preset bundle for Orca 2.5's `.opc` cache packaging.
 - Optional public presets; existing user profiles are preserved.
+- **Remaining time**: the printer counts the slicer estimate down, so a too-short
+  estimate makes it reach 0 early and then jump. The optional Hi preset now uses the
+  firmware's real limits (XY 300, Z 20 mm/s, Z accel 500), which makes estimates
+  longer and closer to reality without changing the print. If you use your own
+  printer preset, set those four limits yourself. An opt-in printer setting, *Align
+  file progress with print time*, improves the value shown after that jump (useful for
+  multicolor prints) at the cost of larger files. See [REMAINING_TIME.md](docs/REMAINING_TIME.md).
 
 The full native Windows build and real G-code exports passed. The Creality Device
 page was observed on a Hi, and the running patched app read four CFS slots. Both
@@ -55,8 +64,9 @@ It is not code-signed; Windows or endpoint protection may prompt for review.
 
 ## Source
 
-- [2.5 source patch](patches/creality-orca-2.5.0.patch)
-- [Build and port notes](docs/ORCA_2.5_PORT.md)
-- [Revision 4 release notes](release/RELEASE_NOTES_2.5.0_r4.md)
+- [2.5.3 source patch](patches/creality-orca-2.5.3.patch) (2.5.0: [patch](patches/creality-orca-2.5.0.patch))
+- [2.5.3 port notes](docs/ORCA_2.5.3_PORT.md) and [2.5 build notes](docs/ORCA_2.5_PORT.md)
+- [2.5.3 revision 1 release notes](release/RELEASE_NOTES_2.5.3_r1.md)
+- `tools/remaining-time-replay.mjs` replays recorded or simulated remaining time.
 - `installer/` contains the .NET WinForms installer and transactional patch engine.
 - `scripts/package-2.5.ps1` builds and tests the release from a native Orca build.

@@ -1,9 +1,9 @@
 diff --git a/CREALITY_HI_CFS_PATCH.md b/CREALITY_HI_CFS_PATCH.md
 new file mode 100644
-index 000000000..aee6353c7
+index 000000000..c28022a58
 --- /dev/null
 +++ b/CREALITY_HI_CFS_PATCH.md
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,42 @@
 +# Creality Hi / CFS source port for OrcaSlicer 2.5.3
 +
 +Base: `40c05129f566f3aef354ef4f9a6b3761fc678365` (official v2.5.3).
@@ -29,6 +29,23 @@ index 000000000..aee6353c7
 +the installer round-trip checks, then validate on a Creality Hi/CFS before publishing.
 +The bundled web assets must match the pinned 2.4.2 payload manifest; older core binaries
 +must never be used as the 2.5.3 payload.
++
++## Remaining-time accuracy (separate commit)
++
++Creality LAN firmware counts the slicer header estimate (`timeCost`) down against elapsed print time and,
++once that runs out while still printing, extrapolates elapsed time over the share of file bytes read.
++Two slicer-side changes address this without touching firmware. The estimate fix shortens the
++countdown error; alignment makes the byte-extrapolation phase follow the estimate and real elapsed time:
++
++- `creality_progress_alignment` (printer setting, off by default, effective for Creality print hosts and the
++  Creality Hi): a final post-processing pass inserts `;PROGRESS_ALIGNMENT...` comment lines so byte
++  progress follows the estimated time line (`src/libslic3r/GCode/ProgressAlignment.hpp`). Long operations
++  such as CFS swaps are split around their change commands. Line ids and `lines_ends` are rebased so the
++  preview stays aligned. Printing is unchanged; files grow by roughly 50-80 %. The pass is optional:
++  on any I/O error it logs a warning, removes its temporary file and keeps the unpadded export.
++- The optional Extrautior Hi printer preset now declares the firmware's real limits (300 mm/s XY,
++  20 mm/s and 500 mm/s2 Z) so the 2.5 Klipper planning estimator no longer assumes speeds the printer
++  caps.
 diff --git a/resources/profiles/Creality.json b/resources/profiles/Creality.json
 index fb4d1e89e..912089a05 100644
 --- a/resources/profiles/Creality.json
@@ -572,7 +589,7 @@ index 8bb1244b8..2fb8781e6 100644
  }
 diff --git a/resources/profiles/Creality/machine/Extrautior Creality Hi 0.4 nozzle - Extrautior.json b/resources/profiles/Creality/machine/Extrautior Creality Hi 0.4 nozzle - Extrautior.json
 new file mode 100644
-index 000000000..a97468fbc
+index 000000000..f0c7a4f66
 --- /dev/null
 +++ b/resources/profiles/Creality/machine/Extrautior Creality Hi 0.4 nozzle - Extrautior.json	
 @@ -0,0 +1,56 @@
@@ -598,24 +615,24 @@ index 000000000..a97468fbc
 +		"12000"
 +	],
 +	"machine_max_acceleration_z": [
-+		"1000",
-+		"1000"
++		"500",
++		"500"
 +	],
 +	"machine_max_junction_deviation": [
 +		"0.01",
 +		"0.01"
 +	],
 +	"machine_max_speed_x": [
-+		"500",
-+		"500"
++		"300",
++		"300"
 +	],
 +	"machine_max_speed_y": [
-+		"500",
-+		"500"
++		"300",
++		"300"
 +	],
 +	"machine_max_speed_z": [
-+		"30",
-+		"30"
++		"20",
++		"20"
 +	],
 +	"machine_start_gcode": "M140 S[bed_temperature_initial_layer_single]\nM104 S0 \nSTART_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]\nT[initial_no_support_extruder]\nM109 S[nozzle_temperature_initial_layer]\nM204 S2000\nG1 Z3 F600\nM83\nG1 Y150 F12000\nG1 X0 F12000\nG1 Z0.2 F600\nG1 X0 Y150 F6000\nG1 X0 Y0 E15 F6000\nG1 X150 Y0 E15 F6000\nG92 E0\nG1 Z1 F600",
 +	"parking_pos_retraction": "92",
@@ -807,7 +824,7 @@ index 93c2562b3..c513577c9 100644
      #include <commctrl.h>
      #ifdef SLIC3R_GUI
 diff --git a/src/libslic3r/GCode.cpp b/src/libslic3r/GCode.cpp
-index f819b13e4..a63277979 100644
+index f819b13e4..dfe2e1dd5 100644
 --- a/src/libslic3r/GCode.cpp
 +++ b/src/libslic3r/GCode.cpp
 @@ -2885,6 +2885,11 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
@@ -822,7 +839,35 @@ index f819b13e4..a63277979 100644
      m_writer.set_is_bbl_machine(print->is_BBL_printer());
      print->set_started(psGCodeExport);
  
-@@ -4434,6 +4439,8 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
+@@ -2931,6 +2936,18 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
+ 
+     m_processor.initialize(path_tmp);
+     m_processor.set_print(print);
++    {
++        // Creality patch: Creality LAN firmware derives its remaining time from file progress, so pad the
++        // file to follow the estimated time line. Same scope as the Creality flush handling: a Creality
++        // print host, or the Creality Hi model for files exported offline.
++        const DynamicPrintConfig& cfg       = print->full_print_config();
++        const auto*               host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
++        const auto*               model     = cfg.option<ConfigOptionString>("printer_model");
++        const auto*               enabled   = cfg.option<ConfigOptionBool>("creality_progress_alignment");
++        const bool creality = (host_type && host_type->value == htCrealityPrint) || (model && model->value == "Creality Hi");
++        // Opt-in: a preset saved before this option existed lacks the key and stays off.
++        m_creality_progress_alignment = creality && enabled != nullptr && enabled->value;
++    }
+     GCodeOutputStream file(boost::nowide::fopen(path_tmp.c_str(), "wb"), m_processor);
+     if (! file.is_open()) {
+         // TRN %1% is a file path.
+@@ -3054,6 +3071,8 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
+     // single-nozzle prints, where the injector is gated off anyway (enable_pre_heating false).
+     m_processor.result().nozzle_group_result = m_print->get_layered_nozzle_group_result();
+ 
++    // Creality patch: set here, after DoExport::init_gcode_processor() has reset the processor.
++    m_processor.set_creality_progress_alignment(m_creality_progress_alignment);
+     m_processor.finalize(true);
+     if (m_processor.get_result().exclusion_volume_path_conflict) {
+         const int extruder_id = m_processor.get_result().exclusion_volume_conflict_extruder_id;
+@@ -4434,6 +4453,8 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
      //BBS: gcode writer doesn't know where the real position of extruder is after inserting custom gcode
      m_writer.set_current_position_clear(false);
      m_start_gcode_filament = GCodeProcessor::get_gcode_last_filament(machine_start_gcode);
@@ -831,7 +876,7 @@ index f819b13e4..a63277979 100644
  
      if (is_bbl_printers) {
          m_writer.init_extruder(initial_non_support_extruder_id);
-@@ -6522,7 +6529,7 @@ std::string GCode::generate_timelapse_gcode(const Print &print, coordf_t print_z
+@@ -6522,7 +6543,7 @@ std::string GCode::generate_timelapse_gcode(const Print &print, coordf_t print_z
                                              const std::vector<const PrintObject*> *printed_objects,
                                              bool skip_pos_pick)
  {
@@ -840,7 +885,7 @@ index f819b13e4..a63277979 100644
          return {};
  
      std::string timelapse_gcode;
-@@ -6704,7 +6711,7 @@ LayerResult GCode::process_layer(
+@@ -6704,7 +6725,7 @@ LayerResult GCode::process_layer(
      gcode += ";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Layer_Change) + "\n";
      // export layer z
      char buf[80];
@@ -849,7 +894,7 @@ index f819b13e4..a63277979 100644
      gcode += buf;
      // export layer height
      float height = first_layer ? static_cast<float>(print_z) : static_cast<float>(print_z) - m_last_layer_z;
-@@ -6741,7 +6748,9 @@ LayerResult GCode::process_layer(
+@@ -6741,7 +6762,9 @@ LayerResult GCode::process_layer(
      m_farthest_point_timelapse.inserted_this_layer = false;
  
      bool need_insert_timelapse_gcode_for_traditional = false;
@@ -860,7 +905,7 @@ index f819b13e4..a63277979 100644
          need_insert_timelapse_gcode_for_traditional = ((is_i3_printer && !m_spiral_vase) || is_multi_extruder);
      }
  
-@@ -6761,7 +6770,8 @@ LayerResult GCode::process_layer(
+@@ -6761,7 +6784,8 @@ LayerResult GCode::process_layer(
      m_layer = &layer;
      m_object_layer_over_raft = false;
  
@@ -870,7 +915,7 @@ index f819b13e4..a63277979 100644
          const DynamicConfig config = timelapse_gcode_config(print, print_z, most_used_extruder, &m_printed_objects, false);
          gcode += this->placeholder_parser_process("time_lapse_gcode",
               print.config().time_lapse_gcode.value, m_writer.filament()->id(), &config)
-@@ -6770,7 +6780,10 @@ LayerResult GCode::process_layer(
+@@ -6770,7 +6794,10 @@ LayerResult GCode::process_layer(
  
      if (!m_config.layer_change_gcode.value.empty())
          gcode += this->process_layer_change_gcode(print, print_z, most_used_extruder, has_wipe_tower);
@@ -882,7 +927,7 @@ index f819b13e4..a63277979 100644
      //BBS: set layer time fan speed after layer change gcode
      gcode += ";_SET_FAN_SPEED_CHANGING_LAYER\n";
  
-@@ -8297,6 +8310,10 @@ void GCode::apply_print_config(const PrintConfig &print_config)
+@@ -8297,6 +8324,10 @@ void GCode::apply_print_config(const PrintConfig &print_config)
  void GCode::append_full_config(const Print &print, std::string &str)
  {
      DynamicPrintConfig cfg = print.full_print_config();
@@ -893,7 +938,7 @@ index f819b13e4..a63277979 100644
      { // correct the flush_volumes_matrix with flush_multiplier values
          // Fast purge mode uses flush_multiplier_fast; Default is inert.
          std::vector<double> temp_cfg_flush_multiplier = (print.config().prime_volume_mode == PrimeVolumeMode::pvmFast)
-@@ -8321,6 +8338,12 @@ void GCode::append_full_config(const Print &print, std::string &str)
+@@ -8321,6 +8352,12 @@ void GCode::append_full_config(const Print &print, std::string &str)
          else { // flush_volumes_matrix value count error?
              throw Slic3r::SlicingError(_(L("Flush volumes matrix do not match to the correct size!")));
          }
@@ -906,7 +951,7 @@ index f819b13e4..a63277979 100644
      }
      // filament_map_2 (the per-filament (extruder x volume-type) slot map) is computed during apply /
      // write-back and lives in the applied print config only; the pre-expansion snapshot this dump is
-@@ -8391,9 +8414,22 @@ void GCode::append_full_config(const Print &print, std::string &str)
+@@ -8391,9 +8428,22 @@ void GCode::append_full_config(const Print &print, std::string &str)
      auto is_banned = [](const std::string &key) {
          return banned_keys.find(key) != banned_keys.end();
      };
@@ -930,7 +975,7 @@ index f819b13e4..a63277979 100644
              if (key == "wipe_tower_x" || key == "wipe_tower_y") {
                  ss << std::fixed << std::setprecision(3) << "; " << key << " = " << dynamic_cast<const ConfigOptionFloats*>(cfg.option(key))->get_at(print.get_plate_index()) << "\n";
              }
-@@ -8403,6 +8439,25 @@ void GCode::append_full_config(const Print &print, std::string &str)
+@@ -8403,6 +8453,25 @@ void GCode::append_full_config(const Print &print, std::string &str)
                  ss << "; " << key << " = " << cfg.opt_serialize(key) << "\n";
          }
      }
@@ -956,11 +1001,39 @@ index f819b13e4..a63277979 100644
      str += ss.str();
  }
  
+diff --git a/src/libslic3r/GCode.hpp b/src/libslic3r/GCode.hpp
+index 6bfdfd315..62636d6d7 100644
+--- a/src/libslic3r/GCode.hpp
++++ b/src/libslic3r/GCode.hpp
+@@ -786,6 +786,8 @@ protected:
+     TimelapsePosPicker                  m_timelapse_pos_picker;
+     bool                                m_timelapse_uses_pos{ false };
+     bool                                m_timelapse_uses_clear_to_x0{ false };
++    // Creality patch: progress alignment decision, applied after the processor is reset.
++    bool                                m_creality_progress_alignment{ false };
+ 
+     // Farthest-point timelapse context. Corexy-only refinement layered on top of the existing
+     // timelapse_type. All fields default to the inert state; `enabled` is (re)computed each layer in
 diff --git a/src/libslic3r/GCode/GCodeProcessor.cpp b/src/libslic3r/GCode/GCodeProcessor.cpp
-index decc44437..03c12e61e 100644
+index decc44437..b2f364e6f 100644
 --- a/src/libslic3r/GCode/GCodeProcessor.cpp
 +++ b/src/libslic3r/GCode/GCodeProcessor.cpp
-@@ -194,6 +194,7 @@ const float GCodeProcessor::Wipe_Width = 0.05f;
+@@ -1,5 +1,6 @@
+ #include "libslic3r/ArcFitter.hpp"
+ #include "ExclusionVolumePathCheck.hpp"
++#include "ProgressAlignment.hpp"
+ #include "libslic3r/Config.hpp"
+ #include "libslic3r/CustomGCode.hpp"
+ #include "libslic3r/Exception.hpp"
+@@ -35,6 +36,7 @@
+ #include <boost/nowide/fstream.hpp>
+ #include <boost/nowide/cstdio.hpp>
+ #include <boost/filesystem/path.hpp>
++#include <boost/filesystem/operations.hpp>
+ 
+ #include <cstddef>
+ #include <cstdint>
+@@ -194,6 +196,7 @@ const float GCodeProcessor::Wipe_Width = 0.05f;
  const float GCodeProcessor::Wipe_Height = 0.05f;
  
  bool GCodeProcessor::s_IsBBLPrinter = true;
@@ -968,7 +1041,7 @@ index decc44437..03c12e61e 100644
  
  static void set_option_value(ConfigOptionFloats& option, size_t id, float value)
  {
-@@ -1293,6 +1294,12 @@ void GCodeProcessor::run_post_process()
+@@ -1293,6 +1296,12 @@ void GCodeProcessor::run_post_process()
                              export_line.append_line(format_line_M73_stop_int(machine.line_m73_stop_mask.c_str(), to_export_stop));
                              last_exported_stop[i] = to_export_stop;
                          }
@@ -981,7 +1054,7 @@ index decc44437..03c12e61e 100644
                      }
                  }
              } else if (line == reserved_tag(ETags::Estimated_Printing_Time_Placeholder)) {
-@@ -1443,6 +1450,19 @@ void GCodeProcessor::run_post_process()
+@@ -1443,6 +1452,19 @@ void GCodeProcessor::run_post_process()
      for (const auto& machine : m_time_processor.machines)
          g1_times_cache_it.emplace_back(machine.g1_times_cache.begin());
  
@@ -1001,7 +1074,7 @@ index decc44437..03c12e61e 100644
      // add lines M73 to exported gcode
      auto process_line_move = [
          // Lambdas, mostly for string formatting, all with an empty capture block.
-@@ -1815,8 +1835,17 @@ void GCodeProcessor::run_post_process()
+@@ -1815,8 +1837,17 @@ void GCodeProcessor::run_post_process()
                              tag_line.remove_suffix(1);
                          // strip leading ';'
                          tag_line.remove_prefix(1);
@@ -1020,8 +1093,153 @@ index decc44437..03c12e61e 100644
                          // Collect [start,end] output-line-id ranges of each SKIPPABLE region for the
                          // pre-heat injector. The `!empty()` guard on END avoids dereferencing .back()
                          // on an empty vector. The shipping time_lapse_gcode template emits SKIPPABLE_*
+@@ -2142,6 +2173,116 @@ void GCodeProcessor::handle_offsets_of_second_process(const TimeProcessor::Inser
+     }
+ }
+ 
++// Creality patch: see ProgressAlignment.hpp. Runs last, on the finished file. Inserts comment-only lines
++// so the firmware's byte-based progress follows the estimated time line, then shifts lines_ends and every
++// move's gcode_id by the lines inserted before it, so the preview keeps pointing at the right lines.
++void GCodeProcessor::run_progress_alignment_pass()
++{
++    const size_t normal = static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Normal);
++    std::vector<ProgressAlignment::Move> moves;
++    moves.reserve(m_result.moves.size());
++    for (const GCodeProcessorResult::MoveVertex& mv : m_result.moves) {
++        const float d = mv.time[normal];
++        if (mv.gcode_id == 0 || !(d >= 0.0f))
++            continue;
++        // Arc and internal sub-moves share their G-code line: one line, one duration.
++        if (!moves.empty() && moves.back().line_id == mv.gcode_id)
++            moves.back().duration += d;
++        else if (moves.empty() || mv.gcode_id > moves.back().line_id)
++            moves.push_back({ mv.gcode_id, d });
++    }
++    const ProgressAlignment::Params params;
++    const ProgressAlignment::Plan   plan = ProgressAlignment::plan(m_result.lines_ends, moves, params);
++    if (!plan.valid() || plan.padding_lines.empty()) {
++        BOOST_LOG_TRIVIAL(info) << "Creality progress alignment: no padding needed";
++        return;
++    }
++    BOOST_LOG_TRIVIAL(info) << "Creality progress alignment: factor " << plan.factor << ", added " << plan.added_bytes
++                            << " bytes at " << plan.padding_lines.size() << " points, max lead " << plan.max_lead_s << " s";
++
++    // Padding is an optional improvement: on any I/O failure keep the unpadded file and results intact.
++    const std::string out_path = m_result.filename + ".align";
++    const auto give_up = [&](const char* why) {
++        BOOST_LOG_TRIVIAL(warning) << "Creality progress alignment skipped: " << why;
++        boost::system::error_code ec;
++        boost::filesystem::remove(boost::filesystem::path(out_path), ec);
++    };
++    std::vector<size_t> new_ends;
++    std::vector<std::pair<unsigned int, unsigned int>> offsets; // (after line, inserted lines so far)
++    {
++        FilePtr in{ boost::nowide::fopen(m_result.filename.c_str(), "rb") };
++        if (in.f == nullptr)
++            return give_up("cannot open the G-code for reading");
++        FilePtr out{ boost::nowide::fopen(out_path.c_str(), "wb") };
++        if (out.f == nullptr)
++            return give_up("cannot create the aligned file");
++
++        const std::string pad = ProgressAlignment::padding_line(params.pad_line_bytes);
++        new_ends.reserve(m_result.lines_ends.size() + plan.added_bytes / params.pad_line_bytes);
++        std::vector<char> buffer(1 << 20);
++        size_t read_pos = 0, shift = 0;
++        unsigned int line = 0;
++        bool ok = true;
++        auto copy_until = [&](size_t end) {
++            while (ok && read_pos < end) {
++                const size_t n   = std::min(buffer.size(), end - read_pos);
++                const size_t got = ::fread(buffer.data(), 1, n, in.f);
++                ok = got == n && ::fwrite(buffer.data(), 1, got, out.f) == got;
++                read_pos += got;
++            }
++        };
++        unsigned int inserted_total = 0;
++        for (const auto& [after_line, count] : plan.padding_lines) {
++            for (; line < after_line; ++line)
++                new_ends.push_back(m_result.lines_ends[line] + shift);
++            copy_until(m_result.lines_ends[after_line - 1]);
++            for (size_t i = 0; ok && i < count; ++i) {
++                ok = ::fwrite(pad.data(), 1, pad.size(), out.f) == pad.size();
++                shift += pad.size();
++                new_ends.push_back(m_result.lines_ends[after_line - 1] + shift);
++            }
++            if (!ok)
++                break;
++            inserted_total += unsigned(count);
++            offsets.emplace_back(after_line, inserted_total);
++        }
++        for (; ok && line < m_result.lines_ends.size(); ++line)
++            new_ends.push_back(m_result.lines_ends[line] + shift);
++        // Copy everything after the last recorded line end, including a final line without a newline.
++        while (ok) {
++            const size_t got = ::fread(buffer.data(), 1, buffer.size(), in.f);
++            if (got == 0)
++                break;
++            ok = ::fwrite(buffer.data(), 1, got, out.f) == got;
++        }
++        ok = ok && !::ferror(in.f) && ::fflush(out.f) == 0 && !::ferror(out.f);
++        const int out_closed = ::fclose(out.f);
++        out.f = nullptr;
++        if (!ok || out_closed != 0) {
++            in.close();
++            return give_up("write or read error (disk full?)");
++        }
++    }
++    if (rename_file(out_path, m_result.filename))
++        return give_up("cannot replace the G-code file (locked?)");
++
++    // The padded file is in place: now update the line map and move ids to match it.
++    m_result.lines_ends = std::move(new_ends);
++    m_progress_alignment_offsets = std::move(offsets);
++    for (GCodeProcessorResult::MoveVertex& mv : m_result.moves)
++        mv.gcode_id = progress_aligned_line(mv.gcode_id);
++}
++
++// A line after an insertion point moves down by the lines inserted at or before it.
++unsigned int GCodeProcessor::progress_aligned_line(unsigned int gcode_id) const
++{
++    if (gcode_id == 0 || m_progress_alignment_offsets.empty())
++        return gcode_id;
++    auto it = std::lower_bound(m_progress_alignment_offsets.begin(), m_progress_alignment_offsets.end(), gcode_id,
++                               [](const std::pair<unsigned int, unsigned int>& o, unsigned int id) { return o.first < id; });
++    return it == m_progress_alignment_offsets.begin() ? gcode_id : gcode_id + std::prev(it)->second;
++}
++
+ // The pre-cool / pre-heat injection engine. See the class comment in the header. The methods populate
+ // a TimeProcessor::InsertedLinesMap (keyed on the final output line id) that run_second_pass_injection
+ // splices into the finished g-code.
+@@ -3722,6 +3863,8 @@ void GCodeProcessor::apply_config(const DynamicPrintConfig& config)
+ 
+ void GCodeProcessor::reset()
+ {
++    m_creality_progress_alignment = false;
++    m_progress_alignment_offsets.clear();
+     m_units = EUnits::Millimeters;
+     m_global_positioning_type = EPositioningType::Absolute;
+     m_e_local_positioning_type = EPositioningType::Absolute;
+@@ -3977,7 +4120,7 @@ void GCodeProcessor::update_exclusion_volume_path_check_result()
+         return;
+ 
+     const ExclusionVolumePathHit &hit = *check.first_hit;
+-    m_result.exclusion_volume_conflict_gcode_id = hit.gcode_id;
++    m_result.exclusion_volume_conflict_gcode_id = progress_aligned_line(hit.gcode_id);
+     m_result.exclusion_volume_conflict_move_id = hit.move_id;
+     m_result.exclusion_volume_conflict_move_type = static_cast<EMoveType>(hit.source_move_type);
+     m_result.exclusion_volume_conflict_extruder_id = hit.extruder_id;
+@@ -4024,6 +4167,9 @@ void GCodeProcessor::finalize(bool post_process)
+         // merge/offset machinery on the multi-nozzle fleet (H2D/X2D/H2D-Pro/H2C).
+         if (m_enable_pre_heating)
+             run_second_pass_injection();
++        // Creality patch: last, so it sees the final lines and their final move ids.
++        if (m_creality_progress_alignment)
++            run_progress_alignment_pass();
+     }
+     update_exclusion_volume_path_check_result();
+     //BBS: update slice warning
 diff --git a/src/libslic3r/GCode/GCodeProcessor.hpp b/src/libslic3r/GCode/GCodeProcessor.hpp
-index b50786e31..369304fdb 100644
+index b50786e31..f9a9988f4 100644
 --- a/src/libslic3r/GCode/GCodeProcessor.hpp
 +++ b/src/libslic3r/GCode/GCodeProcessor.hpp
 @@ -669,6 +669,7 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
@@ -1032,6 +1250,243 @@ index b50786e31..369304fdb 100644
  
      private:
          using AxisCoords = std::array<double, 4>;
+@@ -1285,6 +1286,9 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
+         std::vector<int> m_filament_pre_cooling_temp{ 0 };
+         std::vector<double> m_filament_preheat_temperature_delta;
+         bool m_enable_pre_heating{ false };
++        bool m_creality_progress_alignment{ false };
++        // (after line, lines inserted up to and including it) of the last progress alignment pass.
++        std::vector<std::pair<unsigned int, unsigned int>> m_progress_alignment_offsets;
+         bool m_handle_hotend_as_extruder{ false };
+         bool m_has_filament_switcher{ false };
+         // [start,end] output-line-id ranges of each SKIPPABLE region, collected during
+@@ -1494,6 +1498,8 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
+ 
+         //BBS: set offset for gcode writer
+         void set_xy_offset(double x, double y) { m_x_offset = x; m_y_offset = y; }
++        // Creality patch: pad the finished G-code so file progress follows estimated time (see ProgressAlignment.hpp).
++        void set_creality_progress_alignment(bool enable) { m_creality_progress_alignment = enable; }
+ 
+         // Orca: if true, only change new layer if ETags::Layer_Change occurs
+         // otherwise when we got a lift of z during extrusion, a new layer will be added
+@@ -1706,6 +1712,10 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
+         // Shift each move's gcode_id by the count of injector lines inserted before it. No-op when the
+         // map is empty.
+         void handle_offsets_of_second_process(const TimeProcessor::InsertedLinesMap& inserted_operation_lines);
++        // Creality patch: final rewrite pass inserting comment-only padding so the firmware's byte-based
++        // remaining-time extrapolation follows the estimated time line. Updates lines_ends and gcode ids.
++        void run_progress_alignment_pass();
++        unsigned int progress_aligned_line(unsigned int gcode_id) const;
+ 
+         //BBS: different path_type is only used for arc move
+         void store_move_vertex(EMoveType type, EMovePathType path_type = EMovePathType::Noop_move, bool internal_only = false);
+diff --git a/src/libslic3r/GCode/ProgressAlignment.hpp b/src/libslic3r/GCode/ProgressAlignment.hpp
+new file mode 100644
+index 000000000..c09dfbea0
+--- /dev/null
++++ b/src/libslic3r/GCode/ProgressAlignment.hpp
+@@ -0,0 +1,188 @@
++#ifndef slic3r_GCode_ProgressAlignment_hpp_
++#define slic3r_GCode_ProgressAlignment_hpp_
++
++// Creality patch: file-progress alignment for Creality LAN firmware.
++//
++// Creality Hi/K-series firmware reports the remaining time as
++//     printLeftTime = print_duration * (1 - p) / p,   p = file_position / file_size
++// i.e. it extrapolates the elapsed printing time over the fraction of *bytes* read. It ignores M73 and
++// the slicer's time estimate. Bytes are a poor proxy for time: a CFS filament change is one short line
++// that takes minutes, small top layers are byte-dense, long infill lines are byte-sparse. The countdown
++// therefore runs out early or late and jumps when the byte rate changes.
++//
++// This planner makes byte progress follow the slicer's time estimate by inserting comment-only padding
++// where the G-code is byte-sparse relative to its estimated duration. With p proportional to estimated
++// elapsed time the firmware's own formula becomes accurate, and it still scales itself to the real
++// speed of the print (speed factor, slower/faster machine) because it multiplies by the real elapsed time.
++// Padding can only add bytes, so the target byte rate is k times the average; k is the smallest factor
++// (up to max_factor) that keeps the file from running ahead of the time line by more than the tolerance.
++//
++// Pure, dependency-free and deterministic so it can be unit tested on its own.
++
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <map>
++#include <string>
++#include <vector>
++
++namespace Slic3r { namespace ProgressAlignment {
++
++struct Move
++{
++    unsigned int line_id;  // 1-based output line of the move.
++    double       duration; // Estimated duration in seconds, including any delay attributed to it (e.g. a filament change).
++};
++
++struct Params
++{
++    double max_factor        = 2.5;  // Never grow the executable part beyond this multiple of the average byte rate.
++    double factor_step       = 0.05;
++    double long_operation_s  = 5.0;  // Operations at least this long are split around the commands that cause them.
++    double min_lead_tol_s    = 30.0; // Accept a byte lead of max(min_lead_tol_s, lead_tol_ratio * total time).
++    double lead_tol_ratio    = 0.005;
++    double warmup_s          = 120.0; // Leads in the first minutes (absorbing the header) are ignored when choosing
++    double warmup_ratio      = 0.02;  // the factor: the first max(warmup_s, warmup_ratio * total time).
++    size_t min_insert_bytes  = 1024;  // Pad only once the file is at least this far behind the time line.
++    size_t pad_line_bytes    = 128;   // Length of one padding line, newline included.
++};
++
++struct Plan
++{
++    std::map<unsigned int, size_t> padding_lines; // Insert this many padding lines after the given 1-based line.
++    double factor        = 0.0;  // Chosen byte-rate factor; 0 when no plan was made.
++    size_t added_bytes   = 0;
++    double max_lead_s    = 0.0;  // Largest remaining lead of the file over the time line, after warm-up.
++    double total_time_s  = 0.0;
++    bool   valid() const { return factor > 0.0; }
++};
++
++struct Checkpoint
++{
++    unsigned int after_line; // Padding goes after this line, i.e. it is read before the next line runs.
++    double       time;       // Estimated elapsed time the file position should represent there.
++};
++
++// One padding line, exactly pad_line_bytes long including the newline.
++inline std::string padding_line(size_t pad_line_bytes)
++{
++    static const char prefix[] = ";PROGRESS_ALIGNMENT";
++    std::string line(prefix);
++    if (pad_line_bytes > line.size() + 1)
++        line.append(pad_line_bytes - line.size() - 1, '.');
++    line.push_back('\n');
++    return line;
++}
++
++// Turns moves into checkpoints. A move's duration ends when its line finishes. A long duration on a move
++// that follows other commands (a T change, a dwell or a heat-and-wait) belongs to those commands: half of
++// it is aligned before them and the rest after them, so the firmware's estimate stays within half the
++// operation of the truth while it runs.
++inline std::vector<Checkpoint> make_checkpoints(const std::vector<Move>& moves, const Params& params, double& total_time)
++{
++    std::vector<Checkpoint> out;
++    out.reserve(moves.size() + moves.size() / 8);
++    double       t         = 0.0;
++    unsigned int prev_line = 0;
++    auto push = [&out](unsigned int after_line, double time) {
++        if (after_line == 0)
++            return;
++        if (!out.empty() && out.back().after_line >= after_line) {
++            out.back().time = std::max(out.back().time, time);
++            return;
++        }
++        out.push_back({ after_line, time });
++    };
++    for (const Move& m : moves) {
++        if (m.line_id == 0 || m.line_id < prev_line || !(m.duration >= 0.0) || !std::isfinite(m.duration))
++            continue;
++        const double d = m.duration;
++        if (d >= params.long_operation_s) {
++            if (prev_line != 0 && m.line_id - 1 > prev_line) {
++                push(prev_line, t + 0.5 * d);
++                push(m.line_id - 1, t + d);
++            } else
++                push(m.line_id - 1, t + 0.5 * d);
++        } else
++            push(m.line_id - 1, t);
++        t += d;
++        prev_line = m.line_id;
++    }
++    if (prev_line != 0)
++        push(prev_line, t);
++    total_time = t;
++    return out;
++}
++
++// Simulates greedy padding with byte rate D, returning the added bytes and the worst lead after warm-up.
++// When out is given, records the padding lines per insertion point.
++inline void simulate(const std::vector<size_t>& line_ends, const std::vector<Checkpoint>& cps, double t0, size_t b0, double D,
++                     const Params& params, size_t& added, double& max_lead, std::map<unsigned int, size_t>* out)
++{
++    added    = 0;
++    max_lead = 0.0;
++    // The target is D * t, not b0 + D * t: the firmware divides by the whole file, so bytes read before printing
++    // (thumbnails, start G-code) must be absorbed, not carried along. The file starts ahead by b0 and padding
++    // resumes once the time line has caught up with it, after about b0 / (D - local rate) seconds.
++    (void) b0;
++    const double warmup = std::max(params.warmup_s, params.warmup_ratio * (cps.empty() ? 0.0 : cps.back().time - t0));
++    for (const Checkpoint& c : cps) {
++        if (c.after_line > line_ends.size())
++            break;
++        const double target  = D * std::max(0.0, c.time - t0);
++        const double current = double(line_ends[c.after_line - 1] + added);
++        if (current + double(params.min_insert_bytes) <= target) {
++            const size_t lines = size_t(std::ceil((target - current) / double(params.pad_line_bytes)));
++            added += lines * params.pad_line_bytes;
++            if (out)
++                (*out)[c.after_line] += lines;
++        } else if (current > target && c.time - t0 > warmup)
++            max_lead = std::max(max_lead, (current - target) / D);
++    }
++}
++
++// line_ends[k] is the byte offset just after line k+1. Moves must be in file order.
++inline Plan plan(const std::vector<size_t>& line_ends, const std::vector<Move>& moves, const Params& params = Params())
++{
++    Plan   result;
++    double total_time = 0.0;
++    const std::vector<Checkpoint> cps = make_checkpoints(moves, params, total_time);
++    if (cps.size() < 2 || line_ends.empty())
++        return result;
++    const double t0 = cps.front().time;
++    const unsigned int first_line = cps.front().after_line;
++    const unsigned int last_line  = std::min<unsigned int>(cps.back().after_line, unsigned(line_ends.size()));
++    const size_t b0 = line_ends[first_line - 1];
++    const size_t b1 = line_ends[last_line - 1];
++    const double span = cps.back().time - t0;
++    if (b1 <= b0 || span <= 1.0)
++        return result;
++    const double base_rate = double(b1 - b0) / span;
++    const double tolerance  = std::max(params.min_lead_tol_s, params.lead_tol_ratio * span);
++
++    double chosen = params.max_factor;
++    for (double k = 1.0; k < params.max_factor + 1e-9; k += params.factor_step) {
++        size_t added; double lead;
++        simulate(line_ends, cps, t0, b0, base_rate * k, params, added, lead, nullptr);
++        if (lead <= tolerance) {
++            chosen = k;
++            break;
++        }
++    }
++    simulate(line_ends, cps, t0, b0, base_rate * chosen, params, result.added_bytes, result.max_lead_s, &result.padding_lines);
++    result.factor       = chosen;
++    result.total_time_s = total_time;
++    return result;
++}
++
++// Firmware model used by the tests and the replay harness: the remaining time Creality firmware reports.
++inline double firmware_left_time(double elapsed, double progress)
++{
++    if (!(progress > 0.0))
++        return 0.0;
++    return elapsed * (1.0 - std::min(progress, 1.0)) / progress;
++}
++
++}} // namespace Slic3r::ProgressAlignment
++
++#endif // slic3r_GCode_ProgressAlignment_hpp_
+diff --git a/src/libslic3r/Preset.cpp b/src/libslic3r/Preset.cpp
+index 7a532ff40..853809166 100644
+--- a/src/libslic3r/Preset.cpp
++++ b/src/libslic3r/Preset.cpp
+@@ -1629,7 +1629,7 @@ static std::vector<std::string> s_Preset_printer_options {
+     "cooling_tube_retraction",
+     "cooling_tube_length", "high_current_on_filament_swap", "parking_pos_retraction", "extra_loading_move", "wipe_tower_type", "purge_in_prime_tower", "enable_filament_ramming", "tool_change_on_wipe_tower", "wait_for_temp_on_wipe_tower",
+     "z_offset",
+-    "disable_m73", "preferred_orientation", "emit_machine_limits_to_gcode", "pellet_modded_printer", "support_multi_bed_types", "use_3mf", "default_bed_type", "bed_mesh_min","bed_mesh_max","bed_mesh_probe_distance", "adaptive_bed_mesh_margin", "enable_long_retraction_when_cut","long_retractions_when_cut","retraction_distances_when_cut",
++    "disable_m73", "creality_progress_alignment", "preferred_orientation", "emit_machine_limits_to_gcode", "pellet_modded_printer", "support_multi_bed_types", "use_3mf", "default_bed_type", "bed_mesh_min","bed_mesh_max","bed_mesh_probe_distance", "adaptive_bed_mesh_margin", "enable_long_retraction_when_cut","long_retractions_when_cut","retraction_distances_when_cut",
+     "bed_temperature_formula", "nozzle_flush_dataset",
+     // IDEX/IQEX (independent X extruder) — printer capability and user-defined modes
+     "is_imex", "imex_firmware_managed_zones",
 diff --git a/src/libslic3r/Print.cpp b/src/libslic3r/Print.cpp
 index c3d4b99dc..9168b8dd9 100644
 --- a/src/libslic3r/Print.cpp
@@ -1055,7 +1510,7 @@ index c3d4b99dc..9168b8dd9 100644
          processor.set_xy_offset(origin(0), origin(1));
          // Reloaded sliced projects re-estimate with the same nozzle-grouping slot context as the
 diff --git a/src/libslic3r/PrintConfig.cpp b/src/libslic3r/PrintConfig.cpp
-index 0e40d908b..f9fc66cfb 100644
+index 0e40d908b..4a2608131 100644
 --- a/src/libslic3r/PrintConfig.cpp
 +++ b/src/libslic3r/PrintConfig.cpp
 @@ -583,7 +583,8 @@ CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(BrimType)
@@ -1118,7 +1573,24 @@ index 0e40d908b..f9fc66cfb 100644
      def = this->add("machine_unload_filament_time", coFloat);
      def->label = L("Filament unload time");
      def->tooltip = L("Time to unload old filament when switch filament. It's usually applicable for single-extruder multi-material machines. "
-@@ -6945,8 +6989,10 @@ void PrintConfigDef::init_fff_params()
+@@ -6521,6 +6565,16 @@ void PrintConfigDef::init_fff_params()
+     def->mode = comAdvanced;
+     def->set_default_value(new ConfigOptionBool(false));
+ 
++    def = this->add("creality_progress_alignment", coBool);
++    def->label = L("Align file progress with print time (Creality)");
++    def->tooltip = L("Creality LAN firmware counts the slicer estimate down first. Once that runs out while still printing, "
++                     "it estimates the remaining time from the share of the G-code file already read, which is inaccurate wherever "
++                     "the file is dense or sparse for its duration, for example around late filament changes. When enabled for a "
++                     "Creality print host or the Creality Hi, comment-only lines are added so the file is read at the pace of the "
++                     "estimated print time. Printing is unchanged; the file grows, often by 50 to 80 percent.");
++    def->mode = comAdvanced;
++    def->set_default_value(new ConfigOptionBool(false));
++
+     def = this->add("seam_position", coEnum);
+     def->label = L("Seam position");
+     def->category = L("Quality");
+@@ -6945,8 +6999,10 @@ void PrintConfigDef::init_fff_params()
      def->enum_keys_map = &ConfigOptionEnum<TimelapseType>::get_enum_values();
      def->enum_values.emplace_back("0");
      def->enum_values.emplace_back("1");
@@ -1129,7 +1601,7 @@ index 0e40d908b..f9fc66cfb 100644
      def->mode = comSimple;
      def->set_default_value(new ConfigOptionEnum<TimelapseType>(tlTraditional));
  
-@@ -9841,10 +9887,6 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
+@@ -9841,10 +9897,6 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
          opt_key = "slow_down_for_layer_cooling";
      } else if (opt_key == "timelapse_no_toolhead") {
          opt_key = "timelapse_type";
@@ -1141,7 +1613,7 @@ index 0e40d908b..f9fc66cfb 100644
          value = "normal(manual)";
      } else if (opt_key == "support_type" && value == "tree") {
 diff --git a/src/libslic3r/PrintConfig.hpp b/src/libslic3r/PrintConfig.hpp
-index 581e265d3..66a1c926f 100644
+index 581e265d3..d4a04aacb 100644
 --- a/src/libslic3r/PrintConfig.hpp
 +++ b/src/libslic3r/PrintConfig.hpp
 @@ -468,7 +468,8 @@ enum BrimType {
@@ -1169,6 +1641,14 @@ index 581e265d3..66a1c926f 100644
  
      
      ((ConfigOptionPercents,            retract_before_wipe))
+@@ -1877,6 +1884,7 @@ PRINT_CONFIG_CLASS_DEFINE(
+     ((ConfigOptionFloatsOrPercentsNullable, initial_layer_travel_jerk))
+     ((ConfigOptionBool,                bbl_calib_mark_logo))
+     ((ConfigOptionBool,                disable_m73))
++    ((ConfigOptionBool,                creality_progress_alignment))
+ 
+     // Orca: mmu
+     ((ConfigOptionFloat,               cooling_tube_retraction))
 diff --git a/src/slic3r/GUI/ConfigManipulation.cpp b/src/slic3r/GUI/ConfigManipulation.cpp
 index 4867c99f2..4ca2eaa7b 100644
 --- a/src/slic3r/GUI/ConfigManipulation.cpp
@@ -3713,6 +4193,18 @@ index 01ee229ba..9a3e2fcce 100644
  
 -#endif /* slic3r_Tab_hpp_ */
 +#endif /* slic3r_PrinterWebView_hpp_ */
+diff --git a/src/slic3r/GUI/Tab.cpp b/src/slic3r/GUI/Tab.cpp
+index d01f065b5..76c9641cb 100644
+--- a/src/slic3r/GUI/Tab.cpp
++++ b/src/slic3r/GUI/Tab.cpp
+@@ -5584,6 +5584,7 @@ void TabPrinter::build_fff()
+         //option.opt.full_width = true;
+         //optgroup->append_single_option_line(option);
+         optgroup->append_single_option_line("disable_m73", "printer_basic_information_advanced#disable-set-remaining-print-time");
++        optgroup->append_single_option_line("creality_progress_alignment");
+ 
+         // Belt printer: dedicated section. Everything except the "Enable belt printing"
+         // checkbox is hidden when belt_printer is off (see TabPrinter::toggle_options).
 diff --git a/src/slic3r/GUI/Widgets/SpinInput.cpp b/src/slic3r/GUI/Widgets/SpinInput.cpp
 index 89c1132f7..62c3ea195 100644
 --- a/src/slic3r/GUI/Widgets/SpinInput.cpp
