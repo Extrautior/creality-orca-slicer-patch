@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$BuiltDirectory,
     [Parameter(Mandatory)][string]$WorkDirectory,
     [string]$OutputDirectory,
-    [Alias('Config')][string]$ConfigFile = 'config/orca-2.5.3.json'
+    [Alias('Config')][string]$ConfigFile = 'config/orca-2.5.4.json'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot

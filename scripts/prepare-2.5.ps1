@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$OrcaSource, [Parameter(Mandatory)][string]$WorkDirectory,
-      [Alias('Config')][string]$ConfigFile = 'config/orca-2.5.3.json')
+      [Alias('Config')][string]$ConfigFile = 'config/orca-2.5.4.json')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $config = Get-Content (Join-Path $repo $ConfigFile) -Raw | ConvertFrom-Json

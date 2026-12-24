@@ -11,8 +11,8 @@ $root = Join-Path $payload 'root'
 $manifest = [ordered]@{
     PatchId = 'synthetic-test-fixture-only'
     Name = 'Synthetic fixture, not Orca binaries'
-    TargetVersion = '2.5.3'
-    TargetCommit = '40c05129f566f3aef354ef4f9a6b3761fc678365'
+    TargetVersion = '2.5.4'
+    TargetCommit = '74449c731fb5ebcbb13dd950aa2016feef83a76c'
     ExpectedCleanCore = [ordered]@{}
     Files = @()
 }
@@ -32,4 +32,4 @@ $manifestPath = Join-Path $payload 'manifest.json'
 $manifest | ConvertTo-Json -Depth 8 | Set-Content $manifestPath -Encoding utf8NoBOM
 $publish = Join-Path $work 'published'
 & (Join-Path $repo 'scripts/rebuild-installer.ps1') -PayloadDirectory $payload -OutputDirectory $publish
-& (Join-Path $repo 'scripts/test-installer.ps1') -Installer (Join-Path $publish 'Creality-OrcaSlicer-2.5.3-Patch-Installer.exe') -CleanDirectory $clean -ManifestPath $manifestPath -WorkDirectory (Join-Path $work 'roundtrip')
+& (Join-Path $repo 'scripts/test-installer.ps1') -Installer (Join-Path $publish 'Creality-OrcaSlicer-2.5.4-Patch-Installer.exe') -CleanDirectory $clean -ManifestPath $manifestPath -WorkDirectory (Join-Path $work 'roundtrip')

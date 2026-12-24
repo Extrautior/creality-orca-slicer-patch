@@ -1,0 +1,17 @@
+{
+  "Version": "2.5.4",
+  "Commit": "74449c731fb5ebcbb13dd950aa2016feef83a76c",
+  "PatchId": "creality-cfs-orca-2.5.4-r1-20261224",
+  "Patch": "patches/creality-orca-2.5.4.patch",
+  "OfficialArchive": "https://api.github.com/repos/OrcaSlicer/OrcaSlicer/releases/assets/880008317",
+  "OfficialArchiveSha256": "8378DC73F1915DD7BB7DAE8FCB6C660E6E8AA875E47CDC4BA5340D344BEBCF2D",
+  "AdditionalCleanCores": [
+    {
+      "orca-slicer.exe": "D4089022F662C5A54192CA1806AC0FF2E35A86E5A33CA19D7D10BCE8A69A9946",
+      "OrcaSlicer.dll": "CCBA2F567D4352B40822D8C4FAA3B528920972150236020FD4645E4C4E49A28C"
+    }
+  ],
+  "LegacyManifests": [],
+  "WebAssetsArchive": "https://api.github.com/repos/Extrautior/creality-orca-slicer-patch/releases/assets/471417717",
+  "WebAssetsArchiveSha256": "9EEA9EAC1C3602B4906C092F3E999C36C03C074AA673BEB39A2064E994DE5230"
+}
