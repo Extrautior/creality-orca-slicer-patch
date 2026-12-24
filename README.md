@@ -82,9 +82,9 @@ multicolor) passed, as did the installer's install, verification, tamper rejecti
 rollback tests. On CachyOS (in a container, without a graphics card) the Linux build installed,
 opened, sliced the same G-code tests and uninstalled, and its Device page worked in the system's
 web view against a simulated printer.
-The 2.5.0 release was observed on a Hi with four CFS slots; 2.5.4 has not yet been used with a
-real printer on either system, so the Device page, CFS feed/retract, camera video and supervised
-printing still require owner validation. The patch changes no printer firmware.
+The 2.5.0 release was observed on a Hi with four CFS slots; with 2.5.4 on Linux, the Device
+page and live camera were checked on a real Hi. CFS feed/retract and supervised printing, and
+everything on Windows with 2.5.4, still require owner validation. The patch changes no printer firmware.
 
 The Windows installer verifies exact supported core hashes, backs up changed files and
 verifies the complete installed payload. Modified or unsupported builds are rejected.

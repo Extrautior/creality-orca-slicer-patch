@@ -17,6 +17,12 @@ bash install-linux.sh
 - First Linux build. The Extrautior presets stay optional, as on Windows.
 - Creality bundle version `02.03.02.96` (`02.03.02.95` without the optional presets).
 
+## Linux installer update, 25 December 2026
+
+- The camera now works on the Device page. Run the new `install-linux.sh` to get it; settings and
+  preset choice stay. The program itself (AppImage) and the Windows files are unchanged.
+- Checked on CachyOS against a real Creality Hi: live 1280×720 picture.
+
 ## Tested
 
 - Windows: full native build, G-code exports at eight flush factors, and installer
@@ -26,6 +32,6 @@ bash install-linux.sh
 
 ## Not verified
 
-No real printer was used with this build. The Device page, CFS feed/retract, camera, mapping on the
-printer and a real print need owner testing on both systems. The Windows installer is unsigned;
+Apart from the Linux camera, no real printer was used with this build. CFS feed/retract, mapping on the
+printer and a real print need owner testing on both systems, as does the Device page on Windows. The Windows installer is unsigned;
 Windows may ask for review.

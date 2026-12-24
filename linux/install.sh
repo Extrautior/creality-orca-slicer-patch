@@ -61,8 +61,8 @@ fi
 
 if [ "$skip_packages" = 0 ]; then
     if command -v pacman >/dev/null 2>&1; then
-        # CachyOS and Arch. WebKitGTK shows the Device page; GStreamer and libnice play the camera.
-        mapfile -t missing < <(pacman -T webkit2gtk-4.1 gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice libglvnd glu || true)
+        # CachyOS and Arch. WebKitGTK shows the Device page; GStreamer, libnice and Python play the camera.
+        mapfile -t missing < <(pacman -T webkit2gtk-4.1 gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice libglvnd glu python-gobject || true)
         if [ "${#missing[@]}" -gt 0 ]; then
             echo "Installing missing packages: ${missing[*]}"
             confirm=()
@@ -71,7 +71,7 @@ if [ "$skip_packages" = 0 ]; then
                 die "package installation failed. Update the system with 'sudo pacman -Syu', then run this again"
         fi
     else
-        echo "Note: install WebKitGTK 4.1 and the GStreamer good, bad, libav and nice plugins with your package manager."
+        echo "Note: install WebKitGTK 4.1, the GStreamer good, bad, libav and nice plugins, and PyGObject with your package manager."
     fi
 fi
 
@@ -112,6 +112,41 @@ if [ "$presets" = 1 ]; then
     touch "$app/.with-presets"
 fi
 
+# On Linux the Device page gets the camera from a local helper program (see linux/creality-camera.py).
+cat >"$app/libexec/creality-camera.py" <<'CAMERA_HELPER'
+@CAMERA_HELPER@
+CAMERA_HELPER
+chmod 755 "$app/libexec/creality-camera.py"
+if ! python3 -I - "$app/resources/web/deviceMgr" <<'CAMERA_PAGE'
+import pathlib, sys
+edits = [
+    # OrcaSlicer passes port=0; the helper listens on 47653.
+    ('a!=null?"http://127.0.0.1:"+a+"/videostream?ip="+t:""',
+     'a!=null?"http://127.0.0.1:"+(a==="0"?47653:a)+"/videostream?ip="+t:""'),
+    # Choose the helper when the page opens, not only after the printer's first message.
+    ('let $=Ne.getPrinter(u.address);if($.deviceType==0)if(u.webrtcSupport)R();',
+     'let $=Ne.getPrinter(u.address);const lv=Ne.getLinuxVideoUrl(u.address);lv&&($.linuxVideoUrl=lv,$.webrtcSupport=0);'
+     'if($.deviceType==0)if(u.webrtcSupport&&!lv)R();'),
+]
+changed = {}
+for page in pathlib.Path(sys.argv[1]).rglob('index.html'):
+    name = page.read_text(encoding='utf-8').split('src="./', 1)[1].split('"', 1)[0].split('?', 1)[0]
+    script = page.parent / name
+    text = script.read_bytes().decode('utf-8')
+    for old, new in edits:
+        if text.count(old) != 1:
+            sys.exit('unexpected Device page: ' + str(script))
+        text = text.replace(old, new)
+    changed[script] = text
+if not changed:
+    sys.exit('no Device page found')
+for script, text in changed.items():
+    script.write_bytes(text.encode('utf-8'))
+CAMERA_PAGE
+then
+    echo "Warning: the camera could not be set up; everything else works." >&2
+fi
+
 rm -rf "$INSTALL_DIR"
 mv "$app" "$INSTALL_DIR"
 
@@ -122,6 +157,10 @@ unset APPDIR APPIMAGE
 # The program was built on Ubuntu; without this it asks about the certificate location at every start.
 if [ -z "\$SSL_CERT_FILE" ] && [ -r /etc/ssl/certs/ca-certificates.crt ]; then
     export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+fi
+# Camera helper for the Device page. It ends by itself when OrcaSlicer ends.
+if [ -x /usr/bin/python3 ]; then
+    /usr/bin/python3 -I "$INSTALL_DIR/libexec/creality-camera.py" --parent \$\$ >/dev/null 2>&1 &
 fi
 exec "$INSTALL_DIR/AppRun" "\$@"
 EOF
