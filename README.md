@@ -79,7 +79,9 @@ or preset addition. Backups are stored under `%LOCALAPPDATA%\CrealityOrcaPatcher
 
 The full native Windows build of 2.5.4 and real G-code exports (flush factors 0 to 2, single and
 multicolor) passed, as did the installer's install, verification, tamper rejection and exact
-rollback tests. The Device page was tested in CachyOS's web view against a simulated printer.
+rollback tests. On CachyOS (in a container, without a graphics card) the Linux build installed,
+opened, sliced the same G-code tests and uninstalled, and its Device page worked in the system's
+web view against a simulated printer.
 The 2.5.0 release was observed on a Hi with four CFS slots; 2.5.4 has not yet been used with a
 real printer on either system, so the Device page, CFS feed/retract, camera video and supervised
 printing still require owner validation. The patch changes no printer firmware.

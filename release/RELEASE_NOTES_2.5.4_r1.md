@@ -17,6 +17,13 @@ bash install-linux.sh
 - First Linux build. The Extrautior presets stay optional, as on Windows.
 - Creality bundle version `02.03.02.96` (`02.03.02.95` without the optional presets).
 
+## Tested
+
+- Windows: full native build, G-code exports at eight flush factors, and installer
+  install/verify/tamper/rollback tests.
+- Linux: install, start, the same G-code exports and uninstall on CachyOS in a container without a
+  graphics card; the Device page in CachyOS's web view against a simulated printer.
+
 ## Not verified
 
 No real printer was used with this build. The Device page, CFS feed/retract, camera, mapping on the

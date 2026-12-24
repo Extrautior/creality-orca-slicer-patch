@@ -31,7 +31,8 @@ Packages used: `webkit2gtk-4.1 gst-plugins-base gst-plugins-good gst-plugins-bad
 
 ## Build
 
-[linux-2.5.yml](../.github/workflows/linux-2.5.yml) builds on Ubuntu 24.04 and tests the result on CachyOS;
+[linux-2.5.yml](../.github/workflows/linux-2.5.yml) builds on Ubuntu 24.04;
+[linux-install.yml](../.github/workflows/linux-install.yml) installs, starts and slices with the result on CachyOS;
 [linux-webview.yml](../.github/workflows/linux-webview.yml) tests the Device page in CachyOS's WebKitGTK
 against a fake printer. The same steps by hand, on Ubuntu 24.04 with PowerShell 7:
 
