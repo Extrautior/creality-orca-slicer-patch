@@ -5,6 +5,7 @@ mkdir -p test-output
 installed="$HOME/.local/share/orca-slicer-creality"
 launcher="$HOME/.local/bin/orca-slicer-creality"
 profiles="$installed/resources/profiles"
+program="^$installed/bin/orca-slicer"
 count() { find "$profiles/Creality" -name 'Extrautior *.json' | wc -l; }
 expect() { [ "$1" = "$2" ] || { echo "FAIL: $3 (got $1, expected $2)" >&2; exit 1; }; }
 
@@ -34,9 +35,9 @@ sleep 2
 dbus-run-session "$launcher" --datadir "$PWD/test-output/datadir" >test-output/start.log 2>&1 &
 sleep 40
 import -window root test-output/start.png
-pgrep -x orca-slicer >/dev/null || { tail -50 test-output/start.log; echo "FAIL: OrcaSlicer did not stay open" >&2; exit 1; }
+pgrep -f "$program" >/dev/null || { tail -50 test-output/start.log; echo "FAIL: OrcaSlicer did not stay open" >&2; exit 1; }
 if ./dist/install-linux.sh --yes --skip-packages; then echo "FAIL: installed over a running program" >&2; exit 1; fi
-pkill -x orca-slicer; sleep 3; pkill -9 -x orca-slicer || true
+pkill -f "$program"; sleep 3; pkill -9 -f "$program" || true
 rm -rf test-output/datadir
 ./dist/install-linux.sh --uninstall
 [ ! -e "$installed" ] && [ ! -e "$launcher" ]

@@ -45,7 +45,8 @@ while [ $# -gt 0 ]; do
 done
 
 [ "$(id -u)" -ne 0 ] || die "run this as your normal user, not with sudo"
-if pgrep -u "$(id -u)" -x orca-slicer >/dev/null 2>&1; then
+# The program renames its main thread, so look for its path rather than its process name.
+if pgrep -u "$(id -u)" -f "^$INSTALL_DIR/bin/orca-slicer" >/dev/null 2>&1; then
     die "OrcaSlicer is running; close it first"
 fi
 
@@ -118,6 +119,10 @@ mkdir -p "$(dirname "$LAUNCHER")" "$(dirname "$DESKTOP_FILE")" "$(dirname "$ICON
 cat >"$LAUNCHER" <<EOF
 #!/bin/sh
 unset APPDIR APPIMAGE
+# The program was built on Ubuntu; without this it asks about the certificate location at every start.
+if [ -z "\$SSL_CERT_FILE" ] && [ -r /etc/ssl/certs/ca-certificates.crt ]; then
+    export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+fi
 exec "$INSTALL_DIR/AppRun" "\$@"
 EOF
 chmod +x "$LAUNCHER"

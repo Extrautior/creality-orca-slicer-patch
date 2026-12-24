@@ -24,8 +24,4 @@ tool="$(find "$build" -name appimagetool.AppImage | head -1)"
 ARCH=x86_64 "$tool" --appimage-extract-and-run "$app" "$output/$name"
 chmod +x "$output/$name"
 
-sum="$(sha256sum "$output/$name" | cut -d' ' -f1)"
-sed -e "s/@VERSION@/$version/" -e "s/@TAG@/$tag/" -e "s/@APPIMAGE_SHA256@/$sum/" "$repo/linux/install.sh" >"$output/install-linux.sh"
-chmod +x "$output/install-linux.sh"
-if grep -n '@[A-Z0-9_]*@' "$output/install-linux.sh"; then echo "Unfilled placeholder." >&2; exit 1; fi
-(cd "$output" && sha256sum "$name" install-linux.sh >SHA256SUMS-linux.txt)
+"$repo/scripts/stamp-linux-installer.sh" "$output" "$tag"

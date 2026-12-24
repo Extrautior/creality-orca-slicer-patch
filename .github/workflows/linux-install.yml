@@ -1,0 +1,59 @@
+name: Linux installer on CachyOS
+# Tests the installer with a finished build, so installer changes do not need a new compile.
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['linux/**', 'scripts/stamp-linux-installer.sh', 'tests/test_linux_install.sh', 'tests/test_gcode_export.py', '.github/workflows/linux-install.yml']
+  workflow_call:
+    inputs:
+      run-id:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+env:
+  RELEASE_TAG: v2.5.4-creality-cfs-r1-20261224
+  # The build run whose AppImage is released.
+  BUILD_RUN: "51622803368"
+jobs:
+  cachyos:
+    runs-on: ubuntu-latest
+    container: cachyos/cachyos:latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [install-and-start, slice]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: creality-orca-2.5.4-linux-x86_64
+          path: dist
+          run-id: ${{ inputs.run-id || env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Write the installer for this AppImage
+        run: bash scripts/stamp-linux-installer.sh dist "$RELEASE_TAG"
+      - name: Create a normal user
+        run: |
+          # An unprivileged container cannot isolate pacman's network, and pacman then skips its hooks (MIME types, fonts).
+          sed -i 's/^\[options\]/[options]\nDisableSandboxNetwork/' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed sudo python xorg-server-xvfb imagemagick procps-ng ttf-dejavu mesa
+          useradd -m user && echo 'user ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/user
+          chmod +x dist/install-linux.sh && chown -R user .
+      - name: ${{ matrix.check }}
+        run: sudo -u user env CHECK=${{ matrix.check }} bash tests/test_linux_install.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cachyos-${{ matrix.check }}
+          path: test-output/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: matrix.check == 'install-and-start'
+        with:
+          name: linux-installer
+          path: |
+            dist/install-linux.sh
+            dist/SHA256SUMS-linux.txt
