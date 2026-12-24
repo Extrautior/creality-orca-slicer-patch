@@ -14,8 +14,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Source patch failed.' }
 New-Item -ItemType Directory -Force $WorkDirectory | Out-Null
 $work = (Resolve-Path $WorkDirectory).Path
 $archive = Join-Path $work 'web-assets-source.zip'
+$headers = @{Accept='application/octet-stream'}
+# GitHub's hosted runners share a small anonymous API limit.
+if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
 if (!(Test-Path $archive)) {
-    Invoke-WebRequest $config.WebAssetsArchive -Headers @{Accept='application/octet-stream'} -OutFile $archive -MaximumRetryCount 4 -RetryIntervalSec 3
+    Invoke-WebRequest $config.WebAssetsArchive -Headers $headers -OutFile $archive -MaximumRetryCount 4 -RetryIntervalSec 3
 }
 if ((Get-FileHash $archive).Hash -ne $config.WebAssetsArchiveSha256) { throw 'Web asset archive checksum mismatch.' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

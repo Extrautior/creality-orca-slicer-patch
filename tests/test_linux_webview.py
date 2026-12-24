@@ -70,8 +70,9 @@ for server in (http_server, ws_server):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 PROBE = '''
-const result = {rtc: typeof RTCPeerConnection, text: document.getElementById("app").innerText.slice(0, 400),
-                nodes: document.querySelectorAll("#app *").length, wx: typeof (window.wx && window.wx.postMessage)};
+const result = {rtc: typeof RTCPeerConnection, text: document.body.innerText.slice(0, 400), url: location.href.slice(-80),
+                body: document.body.innerHTML.slice(0, 600), errors: window.__errors,
+                nodes: document.querySelectorAll("body *").length, wx: typeof (window.wx && window.wx.postMessage)};
 try { result.http = (await (await fetch("http://127.0.0.1:PORT/info")).json()).model; } catch (e) { result.http = String(e); }
 try {
     const pc = new RTCPeerConnection();
@@ -131,7 +132,8 @@ def run(enable):
             surface.write_to_png(str(a.screenshot))
         loop.quit()
     view.connect('load-changed', loaded)
-    GLib.timeout_add_seconds(45, lambda: (out.setdefault('error', 'timeout'), loop.quit()))
+    view.connect('load-failed', lambda v, event, uri, error: out.update(load_failed=error.message) or False)
+    GLib.timeout_add_seconds(25, lambda: (out.setdefault('error', 'timeout'), loop.quit()))
     before = len(sockets)
     view.load_uri('file://' + urllib.parse.quote(str((a.resources / 'web/deviceMgr/index.html').resolve()))
                   + '?version=2.5.4&port=0&os=Linux&customized=0')
@@ -145,7 +147,8 @@ default = run(False)
 print('WebKit defaults:', json.dumps(default)[:1500])
 patched = run(True)
 print('With the patch: ', json.dumps(patched)[:3000])
-assert default.get('http') != 'F018' and default.get('offer') is not True, 'the settings are no longer needed'
+# WebRTC is already on by default in newer versions, requests from local pages are not.
+assert default.get('http') != 'F018', 'the settings are no longer needed'
 assert patched['wx'] == 'function' and patched['nodes'] > 50, 'the device page did not render'
 assert any('command' in m for m in patched['messages']), 'the page cannot talk to OrcaSlicer'
 assert patched['http'] == 'F018', 'the page cannot reach the printer over HTTP'

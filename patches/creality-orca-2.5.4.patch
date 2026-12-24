@@ -2640,7 +2640,7 @@ index 8586cb8bf..df5601172 100644
 +#endif
 \ No newline at end of file
 diff --git a/src/slic3r/GUI/PrinterWebView.cpp b/src/slic3r/GUI/PrinterWebView.cpp
-index 2dbcf9603..9130d8edb 100644
+index 2dbcf9603..7866876b0 100644
 --- a/src/slic3r/GUI/PrinterWebView.cpp
 +++ b/src/slic3r/GUI/PrinterWebView.cpp
 @@ -4,7 +4,12 @@
@@ -2704,8 +2704,8 @@ index 2dbcf9603..9130d8edb 100644
  }
 +
 +// WebKitGTK is stricter than Edge WebView2 with the Creality device page, which is a local file
-+// that talks to the printer: WebRTC (the camera) is off by default, and requests from file:// pages
-+// are blocked. The file-url settings only affect pages loaded from this computer.
++// that talks to the printer: requests from file:// pages are blocked, and some versions have WebRTC
++// (the camera) off by default. The file-url settings only affect pages loaded from this computer.
 +static void enable_creality_page_features(WebKitWebView *web_view)
 +{
 +    WebKitSettings *settings = webkit_web_view_get_settings(web_view);

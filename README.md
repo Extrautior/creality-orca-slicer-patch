@@ -1,21 +1,42 @@
 # Creality Hi / CFS Patch for OrcaSlicer
 
-Unofficial Windows x64 patch for **OrcaSlicer 2.5.3 stable**, upstream commit
-`40c05129f566f3aef354ef4f9a6b3761fc678365`.
+Unofficial Creality Hi / CFS patch for **OrcaSlicer 2.5.4 stable**, upstream commit
+`74449c731fb5ebcbb13dd950aa2016feef83a76c`,
+for **Windows x64** and **Linux x86_64** (made for CachyOS / Arch).
 
 ## Download
 
-[Download the latest patch installer](https://github.com/Extrautior/creality-orca-slicer-patch/releases/latest/download/Creality-OrcaSlicer-2.5.3-Patch-Installer.exe)
+- **Windows:** [patch installer](https://github.com/Extrautior/creality-orca-slicer-patch/releases/latest/download/Creality-OrcaSlicer-2.5.4-Patch-Installer.exe)
+- **Linux:** [install-linux.sh](https://github.com/Extrautior/creality-orca-slicer-patch/releases/latest/download/install-linux.sh), see [Install on Linux](#install-on-linux)
 
-The current release is **2.5.3 revision 1**. Older 2.5.0 and 2.4 installers remain in the
+The current release is **2.5.4 revision 1**. Older 2.5.3, 2.5.0 and 2.4 installers remain in the
 [release archive](https://github.com/Extrautior/creality-orca-slicer-patch/releases).
-Use the matching official OrcaSlicer version; other versions are rejected.
+On Windows use the matching official OrcaSlicer version; other versions are rejected.
 
-## Install
+## Install on Linux
 
-1. Install official **OrcaSlicer 2.5.3 stable, Windows x64** (installer or portable).
-   Coming from the 2.5.0 patch: choose **Restore Backup** in the 2.5.0 patch installer,
-   update to official 2.5.3, then run this installer.
+Run this in a terminal, as your normal user (no `sudo`):
+
+```bash
+curl -fLO https://github.com/Extrautior/creality-orca-slicer-patch/releases/latest/download/install-linux.sh
+bash install-linux.sh
+```
+
+It downloads the complete patched OrcaSlicer, checks it, and adds **OrcaSlicer (Creality Hi)**
+to the application menu. You do not need the official OrcaSlicer. On CachyOS and Arch it also
+offers to install missing packages (the web view for the Device page, and camera support).
+It asks whether to add the optional Extrautior presets; `--with-presets` or `--no-presets`
+answers in advance.
+
+- **Update:** download and run the new `install-linux.sh`. Your settings and preset choice stay.
+- **Remove:** `bash install-linux.sh --uninstall`. Your settings and projects stay.
+- Then continue with step 5 below. See [LINUX.md](docs/LINUX.md) for details and troubleshooting.
+
+## Install on Windows
+
+1. Install official **OrcaSlicer 2.5.4 stable, Windows x64** (installer or portable).
+   Coming from an older patch: choose **Restore Backup** in that patch's installer,
+   update to official 2.5.4, then run this installer.
 2. Close OrcaSlicer normally and run the patch installer.
 3. Select the OrcaSlicer folder and choose **Install / Verify**. Approve Windows
    administrator permission when installing under Program Files.
@@ -32,7 +53,7 @@ four process presets (0.08/0.12/0.20/0.28 mm) and six filament presets: Duramic 
 Inslogic PLA PRO, Inslogic WoodFill PLA, Sunlu HS PLA+ 2.0, Generic PETG and Yasin ABS.
 Addresses, credentials and personal preset metadata are excluded.
 
-Run the same installer and choose **Restore Backup** to undo the last installation
+On Windows, run the same installer and choose **Restore Backup** to undo the last installation
 or preset addition. Backups are stored under `%LOCALAPPDATA%\CrealityOrcaPatcher`.
 
 ## Features and validation
@@ -56,22 +77,23 @@ or preset addition. Backups are stored under `%LOCALAPPDATA%\CrealityOrcaPatcher
   disabled by default; it only improves the value shown after that jump and makes
   files 50–80 % larger. See [REMAINING_TIME.md](docs/REMAINING_TIME.md).
 
-The full native Windows build of 2.5.3 and real G-code exports (flush factors 0 to 2,
-single and multicolor) passed. Both installer choices pass installation, payload
-verification, tamper rejection and exact rollback tests. The 2.5.0 release was
-observed on a Hi with four CFS slots; this 2.5.3 build has not yet been used for a
-print, so the Device page, CFS feed/retract, camera video and supervised printing
-still require owner validation. The patch changes no printer firmware.
+The full native Windows build of 2.5.4 and real G-code exports (flush factors 0 to 2, single and
+multicolor) passed, as did the installer's install, verification, tamper rejection and exact
+rollback tests. The Device page was tested in CachyOS's web view against a simulated printer.
+The 2.5.0 release was observed on a Hi with four CFS slots; 2.5.4 has not yet been used with a
+real printer on either system, so the Device page, CFS feed/retract, camera video and supervised
+printing still require owner validation. The patch changes no printer firmware.
 
-The installer verifies exact supported core hashes, backs up changed files and
+The Windows installer verifies exact supported core hashes, backs up changed files and
 verifies the complete installed payload. Modified or unsupported builds are rejected.
 It is not code-signed; Windows or endpoint protection may prompt for review.
 
 ## Source
 
-- [2.5.3 source patch](patches/creality-orca-2.5.3.patch) (2.5.0: [patch](patches/creality-orca-2.5.0.patch))
-- [2.5.3 port notes](docs/ORCA_2.5.3_PORT.md) and [2.5 build notes](docs/ORCA_2.5_PORT.md)
-- [2.5.3 revision 1 release notes](release/RELEASE_NOTES_2.5.3_r1.md)
+- [2.5.4 source patch](patches/creality-orca-2.5.4.patch), the same for Windows and Linux (older versions are in `patches/`)
+- [2.5.4 port notes](docs/ORCA_2.5.4_PORT.md), [2.5.3 port notes](docs/ORCA_2.5.3_PORT.md) and [2.5 build notes](docs/ORCA_2.5_PORT.md)
+- [2.5.4 revision 1 release notes](release/RELEASE_NOTES_2.5.4_r1.md)
+- `linux/install.sh` and `scripts/package-linux.sh` make the Linux release; [linux-2.5.yml](.github/workflows/linux-2.5.yml) builds it on GitHub.
 - `tools/remaining-time-replay.mjs` replays recorded or simulated remaining time.
 - `installer/` contains the .NET WinForms installer and transactional patch engine.
 - `scripts/package-2.5.ps1` builds and tests the release from a native Orca build.

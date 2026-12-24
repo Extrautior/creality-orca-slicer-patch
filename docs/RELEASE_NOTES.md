@@ -1,5 +1,11 @@
 # Release Notes
 
+## v2.5.4-creality-cfs-r1-20261224
+
+Port to OrcaSlicer 2.5.4 stable, and the first Linux build. Details:
+[release/RELEASE_NOTES_2.5.4_r1.md](../release/RELEASE_NOTES_2.5.4_r1.md),
+[ORCA_2.5.4_PORT.md](ORCA_2.5.4_PORT.md) and [LINUX.md](LINUX.md).
+
 ## v2.5.3-creality-cfs-r1-20261211
 
 Port to OrcaSlicer 2.5.3 stable and remaining-time investigation. Details:

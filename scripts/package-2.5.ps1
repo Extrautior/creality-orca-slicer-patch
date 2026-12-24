@@ -13,7 +13,10 @@ New-Item -ItemType Directory -Force $WorkDirectory, $OutputDirectory | Out-Null
 $work = (Resolve-Path $WorkDirectory).Path
 $output = (Resolve-Path $OutputDirectory).Path
 $archive = Join-Path $work 'official.zip'
-if (!(Test-Path $archive)) { Invoke-WebRequest $config.OfficialArchive -Headers @{Accept='application/octet-stream'} -OutFile $archive -MaximumRetryCount 4 -RetryIntervalSec 3 }
+$headers = @{Accept='application/octet-stream'}
+# GitHub's hosted runners share a small anonymous API limit.
+if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
+if (!(Test-Path $archive)) { Invoke-WebRequest $config.OfficialArchive -Headers $headers -OutFile $archive -MaximumRetryCount 4 -RetryIntervalSec 3 }
 if ((Get-FileHash $archive).Hash -ne $config.OfficialArchiveSha256) { throw 'Official archive checksum mismatch.' }
 $clean = Join-Path $work 'official'
 if (Test-Path $clean) { throw 'Use a fresh package work directory.' }

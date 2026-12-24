@@ -1,0 +1,45 @@
+name: Orca 2.5 Linux device page
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['patches/creality-orca-2.5.4.patch', 'tests/test_linux_webview.py', 'config/orca-2.5.4.json', '.github/workflows/linux-webview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  ORCA_COMMIT: 74449c731fb5ebcbb13dd950aa2016feef83a76c
+jobs:
+  webview:
+    # Needs no build: only the patched source and the web page.
+    runs-on: ubuntu-latest
+    container: cachyos/cachyos:latest
+    timeout-minutes: 20
+    steps:
+      - name: Install packages
+        run: |
+          # An unprivileged container cannot isolate pacman's network, and pacman then skips its hooks (MIME types, fonts).
+          sed -i 's/^\[options\]/[options]\nDisableSandboxNetwork/' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed git unzip curl xorg-server-xvfb python-gobject python-cairo webkit2gtk-4.1 gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav libnice ttf-dejavu
+      - uses: actions/checkout@v4
+      - name: Apply the patch and unpack the web page
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git init -q orca && cd orca
+          git fetch -q --depth 1 https://github.com/OrcaSlicer/OrcaSlicer "$ORCA_COMMIT"
+          git checkout -q FETCH_HEAD && git apply ../patches/creality-orca-2.5.4.patch && cd ..
+          url=$(python3 -c 'import json; print(json.load(open("config/orca-2.5.4.json"))["WebAssetsArchive"])')
+          sum=$(python3 -c 'import json; print(json.load(open("config/orca-2.5.4.json"))["WebAssetsArchiveSha256"].lower())')
+          curl -fsSL --retry 3 -H 'Accept: application/octet-stream' -H "Authorization: Bearer $GITHUB_TOKEN" -o web.zip "$url"
+          echo "$sum  web.zip" | sha256sum --check
+          unzip -q web.zip installer/payload.zip -d web && unzip -q web/installer/payload.zip 'payload/root/resources/web/*' -d web
+      - name: Load the device page in CachyOS WebKitGTK
+        run: |
+          xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session python3 tests/test_linux_webview.py \
+            --source orca --resources web/payload/root/resources --screenshot device-page.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-page-screenshot
+          path: device-page.png
+          if-no-files-found: ignore
